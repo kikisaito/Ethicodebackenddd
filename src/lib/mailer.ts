@@ -22,7 +22,10 @@ export function createMailer(opts: { smtpUrl?: string; from: string; env: string
       },
     };
   }
-  // Solo desarrollo: se imprime el enlace en consola (en producción SMTP_URL es obligatorio).
+  // Desarrollo, o producción con MAIL_TRANSPORT=log explícito: el enlace se imprime en el log.
+  if (opts.env === 'production') {
+    log.warn('MAIL_TRANSPORT=log: los enlaces de verificación y recuperación se escriben en el log. Configure SMTP_URL cuanto antes.');
+  }
   return {
     async send(_to, subject, text) {
       log.warn({ subject }, `[dev-mailer] ${text}`);

@@ -14,6 +14,8 @@ const schema = z.object({
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   SMTP_URL: z.string().optional(),
+  /** 'log' imprime los enlaces de correo en el log en lugar de enviarlos. Solo como medida temporal en producción. */
+  MAIL_TRANSPORT: z.enum(['smtp', 'log']).optional(),
   MAIL_FROM: z.string().default('ETHI-CODE <no-reply@ethicode.local>'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
@@ -26,8 +28,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Configuración inválida: ${msg}`);
   }
-  if (parsed.data.NODE_ENV === 'production' && !parsed.data.SMTP_URL) {
-    throw new Error('Configuración inválida: SMTP_URL es obligatorio en producción');
+  if (parsed.data.NODE_ENV === 'production' && !parsed.data.SMTP_URL && parsed.data.MAIL_TRANSPORT !== 'log') {
+    throw new Error('Configuración inválida: SMTP_URL es obligatorio en producción (o MAIL_TRANSPORT=log de forma temporal)');
   }
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.COOKIE_SECURE) {
     throw new Error('Configuración inválida: COOKIE_SECURE debe ser true en producción');

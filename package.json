@@ -5,13 +5,15 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/server.ts",
     "build": "tsc -p .",
-    "start": "node --env-file=.env dist/src/server.js",
+    "start": "node dist/src/server.js",
     "migrate": "tsx --env-file=.env scripts/migrate.ts",
     "create-admin": "tsx --env-file=.env scripts/create-admin.ts",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run test/api.test.ts",
     "test:stress": "vitest run test/stress",
-    "test:all": "vitest run"
+    "test:all": "vitest run",
+    "migrate:prod": "node dist/scripts/migrate.js",
+    "create-admin:prod": "node dist/scripts/create-admin.js"
   },
   "type": "module",
   "dependencies": {

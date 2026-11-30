@@ -4,7 +4,7 @@
  *   MIGRATION_DATABASE_URL=postgres://... npm run migrate
  */
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import pg from 'pg';
 
 export async function migrate(connectionString: string, log = console.log) {
@@ -15,7 +15,8 @@ export async function migrate(connectionString: string, log = console.log) {
     await client.query(
       `CREATE TABLE IF NOT EXISTS ethicode_meta.migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
     );
-    const dir = join(import.meta.dirname, '..', 'db', 'migrations');
+    // Relativo a la raíz del proyecto: funciona con tsx (scripts/) y compilado (dist/scripts/).
+    const dir = process.env.MIGRATIONS_DIR ?? resolve(process.cwd(), 'db', 'migrations');
     const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
     for (const f of files) {
       const done = await client.query(`SELECT 1 FROM ethicode_meta.migration WHERE name = $1`, [f]);
