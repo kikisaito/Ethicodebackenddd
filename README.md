@@ -2,6 +2,8 @@
 
 API REST de ETHI-CODE que implementa el **Contrato API v1.0.0** (67 operaciones bajo `/api/v1`) sobre el **modelo de BD v2.0** (24 tablas, PostgreSQL 16+).
 
+**¿Vas a construir el frontend?** Lee [docs/GUIA_FRONTEND.md](docs/GUIA_FRONTEND.md): configuración de mismo origen, sesión y CSRF, todos los endpoints con ejemplos, códigos de error, tipos TypeScript y el mapa de pantallas.
+
 **Stack:** Node.js 22+, TypeScript, Fastify 5, `pg` (consultas parametrizadas), Zod (validación estricta), Argon2id, PDFKit.
 
 ## Arranque local
