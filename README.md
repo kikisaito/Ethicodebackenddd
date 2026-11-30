@@ -1,0 +1,56 @@
+# ETHI-CODE · Backend
+
+API REST de ETHI-CODE que implementa el **Contrato API v1.0.0** (67 operaciones bajo `/api/v1`) sobre el **modelo de BD v2.0** (24 tablas, PostgreSQL 16+).
+
+**Stack:** Node.js 22+, TypeScript, Fastify 5, `pg` (consultas parametrizadas), Zod (validación estricta), Argon2id, PDFKit.
+
+## Arranque local
+
+```powershell
+npm install
+docker compose up -d          # PostgreSQL 16 en el puerto 5434 (o usa tu instalación local)
+copy .env.example .env        # completa DATABASE_URL y TOKEN_SECRET
+npm run migrate               # crea el esquema aislado `ethicode`
+$env:ADMIN_EMAIL="tu@correo"; $env:ADMIN_NAME="Admin"; $env:ADMIN_PASSWORD="una-contraseña-larga"; npm run create-admin
+npm run dev
+```
+
+Con docker compose: `DATABASE_URL=postgres://ethicode_dev:ethicode_dev@localhost:5434/ethicode`.
+En desarrollo, sin `SMTP_URL`, los enlaces de verificación y recuperación se imprimen en el log.
+
+## Pruebas
+
+```powershell
+npm test
+```
+
+Usan un PostgreSQL embebido (PGlite), así que no necesitan servidor. Para probar contra un PostgreSQL real, migra una base vacía y define `TEST_DATABASE_URL`.
+
+## Estructura
+
+```
+db/migrations/001_schema.sql   esquema completo (24 tablas, CHECK, FKs compuestas, índices parciales)
+src/app.ts                     servidor: Origin, sesión, rate limit, errores uniformes
+src/context.ts                 autenticación, CSRF, cookie, auditoría
+src/lib/                       acceso por recurso, validación de contenido, calificación, progreso, idempotencia
+src/modules/                   rutas por área (auth, me, classes, contents, assignments, attempts, progress, badges, norms, admin, dashboard)
+scripts/                       migrate y create-admin
+test/                          pruebas de extremo a extremo
+```
+
+## Decisiones de implementación
+
+- **Sesión:** cookie `__Host-ethicode_session` (Secure, HttpOnly, SameSite=Lax, 8 h). El token se guarda como HMAC; el token CSRF se deriva de la sesión y se obtiene en `GET /auth/session`. Toda mutación exige `Origin` exacto y las autenticadas también `X-CSRF-Token`. No se emiten cabeceras CORS.
+- **Hashes:** sesión, CSRF, verificación, recuperación e invitaciones usan HMAC-SHA256 con `TOKEN_SECRET`, así que una copia de la BD no permite validar tokens ni forzar códigos cortos.
+- **Alcance:** cada ruta resuelve clase → inscripción → autor/titular; todo recurso fuera de alcance responde 404. Los accesos de admin a clases o contenido ajeno se auditan.
+- **Concurrencia:** iniciar intento bloquea la inscripción (`FOR UPDATE`) y la actividad (`FOR SHARE`); los índices únicos parciales cubren las carreras. Guardar, enviar y calificar comparan `revision`. `Idempotency-Key` (opcional, UUID) en iniciar y enviar intento.
+- **Rate limit:** en memoria (una instancia). Con varias réplicas hay que moverlo a un almacén compartido.
+- **Registro:** `acceptedDocumentIds` debe coincidir con los documentos legales vigentes. `ageDeclaration: true` es obligatorio (casilla del aviso, sección 12).
+- **RF-13:** el título normalizado es único por autor entre contenidos no archivados de **cualquier** tipo.
+- **Fuentes:** el contenido lleva `sources: [{label, url}]` (https, mínimo 1). Cada clave de respuesta cita su `source`.
+
+## Despliegue
+
+- Separar la cuenta de migración (DDL) de la cuenta de aplicación: `GRANT USAGE ON SCHEMA ethicode` y `SELECT, INSERT, UPDATE, DELETE` sobre sus tablas, sin DDL.
+- HTTPS obligatorio, `DATABASE_SSL=true`, `COOKIE_SECURE=true`, `SMTP_URL` configurado, `TRUST_PROXY=true` detrás de un proxy.
+- `npm run build && npm start`.

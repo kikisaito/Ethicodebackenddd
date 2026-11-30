@@ -1,0 +1,14 @@
+# PostgreSQL 16 local para desarrollo. No usar estas credenciales fuera de tu máquina.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ethicode
+      POSTGRES_USER: ethicode_dev
+      POSTGRES_PASSWORD: ethicode_dev
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
