@@ -39,6 +39,8 @@ export async function buildApp({ config, db, mailer, limiters }: BuildOptions): 
     },
     logger: {
       level: config.LOG_LEVEL,
+      // Nivel como texto ("error", "warn"…) para que Railway clasifique la severidad.
+      formatters: { level: (label) => ({ level: label }) },
       // Nunca registrar cookies, tokens ni cuerpos (respuestas de alumnos, contraseñas).
       redact: ['req.headers.cookie', 'req.headers["x-csrf-token"]', 'req.headers.authorization', 'res.headers["set-cookie"]'],
       serializers: {

@@ -70,6 +70,21 @@ test/                          pruebas de extremo a extremo
 
 ## Despliegue
 
+### Railway (producción actual)
+
+Servicio `api` en el proyecto `ethicode`, conectado a `main` (cada push despliega). Configuración del servicio (Railway ya no lee `railway.json` en servicios nuevos; se define en el panel):
+
+| Ajuste | Valor |
+|---|---|
+| Build | `npm run build` |
+| Pre-deploy | `npm run migrate:prod` (aplica migraciones antes de cada despliegue) |
+| Start | `npm start` |
+| Healthcheck | `/health` |
+| Variables | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NODE_ENV=production`, `PORT=3000`, `TRUST_PROXY=true`, `COOKIE_SECURE=true`, `APP_ORIGIN=<origen del frontend>`, `TOKEN_SECRET` (generado por Railway), `MAIL_TRANSPORT=log` hasta configurar `SMTP_URL` |
+
+Primer administrador: en la terminal del servicio, `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD=… npm run create-admin:prod`.
+
+
 - Separar la cuenta de migración (DDL) de la cuenta de aplicación: `GRANT USAGE ON SCHEMA ethicode` y `SELECT, INSERT, UPDATE, DELETE` sobre sus tablas, sin DDL.
 - HTTPS obligatorio, `DATABASE_SSL=true`, `COOKIE_SECURE=true`, `SMTP_URL` configurado, `TRUST_PROXY=true` detrás de un proxy.
 - `npm run build && npm start`.
