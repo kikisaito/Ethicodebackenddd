@@ -9,7 +9,9 @@
     "migrate": "tsx --env-file=.env scripts/migrate.ts",
     "create-admin": "tsx --env-file=.env scripts/create-admin.ts",
     "typecheck": "tsc -p . --noEmit",
-    "test": "vitest run"
+    "test": "vitest run test/api.test.ts",
+    "test:stress": "vitest run test/stress",
+    "test:all": "vitest run"
   },
   "type": "module",
   "dependencies": {
@@ -29,6 +31,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.23.1",
+    "embedded-postgres": "^16.16.0-beta.19",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

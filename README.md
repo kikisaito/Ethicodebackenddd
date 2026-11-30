@@ -26,6 +26,23 @@ npm test
 
 Usan un PostgreSQL embebido (PGlite), así que no necesitan servidor. Para probar contra un PostgreSQL real, migra una base vacía y define `TEST_DATABASE_URL`.
 
+### Pruebas de estrés
+
+```powershell
+npm run test:stress
+```
+
+Levantan un **PostgreSQL 16 real** embebido (paquete `embedded-postgres`, UTF-8) con un pool de 20 conexiones, de modo que bloqueos e índices únicos compiten de verdad:
+
+- `test/stress/concurrency.test.ts`: carreras (25 solicitudes simultáneas) en inicio de intentos, `maxAttempts`, `revision`, `Idempotency-Key`, calificación doble, unión a clase, títulos, secuencia de versiones, posiciones, insignias, tokens de verificación, registro duplicado, último admin y documento legal vigente.
+- `test/stress/fuzz.test.ts`: cuerpos basura, `__proto__`, inyección SQL, bytes nulos, surrogates, textos de 200 KB, IDs y consultas inválidas en **las 67 operaciones** y con cuatro identidades; matriz de permisos (anónimo, estudiante, profesor, profesor ajeno), CSRF/Origin, 413/415/404, límite de 120/min y ausencia de secretos en respuestas.
+- `test/stress/scenarios.test.ts`: suspensión o caducidad a mitad de sesión, plazo que vence con intento abierto, `after_close`, archivado de contenido/módulo/clase, re-inscripción, idempotencia mal usada y enumeración de cuentas.
+- `test/stress/load.test.ts`: N alumnos simultáneos (`LOAD_STUDENTS`, 60 por defecto) haciendo el recorrido completo, 2000 lecturas públicas y ráfaga de logins. Escribe `reports/load-report.json`.
+
+Resultado de referencia (equipo de desarrollo, 250 alumnos simultáneos, 5060 solicitudes, 0 errores): p95 entre 138 ms y 369 ms en todas las operaciones salvo el PDF (573 ms); `/norms` p95 42 ms. La meta del contrato (media < 2 s) se cumple con holgura, pero no sustituye una medición en el entorno de despliegue.
+
+**Requisito de despliegue:** la base debe crearse en **UTF-8**. En Windows, `initdb` suele usar WIN1252 y rechazaría emojis y otros caracteres; la API se niega a arrancar si la codificación no es UTF8.
+
 ## Estructura
 
 ```

@@ -34,7 +34,7 @@ export async function setup() {
     DATABASE_URL: url,
     APP_ORIGIN: ORIGIN,
     TOKEN_SECRET: 'test-secret-test-secret-test-secret-123',
-    LOG_LEVEL: 'silent',
+    LOG_LEVEL: process.env.TEST_LOG ?? 'silent',
   } as any);
   const db = new Db({ connectionString: url, ssl: false, max: pglite ? 1 : 5 });
   const mailer = new MemoryMailer();

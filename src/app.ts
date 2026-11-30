@@ -6,7 +6,7 @@ import { SESSION_COOKIE, type Config } from './config.js';
 import { Db } from './db.js';
 import { AppError, forbidden } from './errors.js';
 import { hmac } from './lib/crypto.js';
-import { createLimiters } from './lib/rateLimit.js';
+import { createLimiters, type Limiters } from './lib/rateLimit.js';
 import { createMailer, type Mailer } from './lib/mailer.js';
 import type { AuthState } from './context.js';
 
@@ -24,14 +24,19 @@ import adminRoutes from './modules/admin.js';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-export type BuildOptions = { config: Config; db?: Db; mailer?: Mailer };
+export type BuildOptions = { config: Config; db?: Db; mailer?: Mailer; limiters?: Limiters };
 
-export async function buildApp({ config, db, mailer }: BuildOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, db, mailer, limiters }: BuildOptions): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: 1024 * 1024, // 1 MiB
     trustProxy: config.TRUST_PROXY,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    // Errores del enrutador (URL mal codificada, parámetros inválidos) con el formato uniforme.
+    frameworkErrors: (err, req, reply) => {
+      const status = (err as any).statusCode && (err as any).statusCode < 500 ? (err as any).statusCode : 400;
+      (reply as any).status(status).send({ code: 'BAD_REQUEST', message: 'Solicitud mal formada.', requestId: req.id, details: [] });
+    },
     logger: {
       level: config.LOG_LEVEL,
       // Nunca registrar cookies, tokens ni cuerpos (respuestas de alumnos, contraseñas).
@@ -48,7 +53,7 @@ export async function buildApp({ config, db, mailer }: BuildOptions): Promise<Fa
     config,
     db: database,
     mailer: mailer ?? createMailer({ smtpUrl: config.SMTP_URL, from: config.MAIL_FROM, env: config.NODE_ENV }, app.log),
-    limiters: createLimiters(),
+    limiters: limiters ?? createLimiters(),
   });
   app.decorateRequest('auth', null);
 
@@ -111,6 +116,12 @@ export async function buildApp({ config, db, mailer }: BuildOptions): Promise<Fa
     if (code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') {
       return reply.status(415).send({ code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Use application/json.', requestId: req.id, details: [] });
     }
+    // Datos que PostgreSQL rechaza (longitud, rango numérico, codificación): error del cliente, no del servidor.
+    const pgCode = (err as any).code as string | undefined;
+    if (pgCode && ['22001', '22003', '22021', '22P05', '22007', '22008'].includes(pgCode)) {
+      req.log.warn({ pgCode }, 'dato rechazado por PostgreSQL');
+      return reply.status(422).send({ code: 'VALIDATION_ERROR', message: 'Un valor no es válido o excede el tamaño permitido.', requestId: req.id, details: [] });
+    }
     req.log.error({ err }, 'unhandled error');
     return reply.status(500).send({ code: 'INTERNAL', message: 'Error interno.', requestId: req.id, details: [] });
   });
@@ -118,6 +129,14 @@ export async function buildApp({ config, db, mailer }: BuildOptions): Promise<Fa
   app.setNotFoundHandler((req, reply) =>
     reply.status(404).send({ code: 'NOT_FOUND', message: 'Recurso no encontrado.', requestId: req.id, details: [] }),
   );
+
+  // Rechazar el arranque si la base no es UTF-8 (en Windows initdb suele usar WIN1252 y fallarían emojis y acentos raros).
+  app.addHook('onReady', async () => {
+    const r = await app.ctx.db.one(`SELECT current_setting('server_encoding') AS enc`);
+    if (r?.enc !== 'UTF8') {
+      throw new Error(`La base de datos debe usar codificación UTF8 (actual: ${r?.enc}). Créela con ENCODING 'UTF8'.`);
+    }
+  });
 
   app.get('/health', async () => {
     await app.ctx.db.query('SELECT 1');

@@ -3,6 +3,12 @@ import { unprocessable, type ErrorDetail } from '../errors.js';
 
 /** Valida y convierte; errores de esquema → 422 con el campo faltante o inválido (RF-12). */
 export function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
+  const bad = findInvalidText(data);
+  if (bad !== null) {
+    throw unprocessable('El texto contiene caracteres no permitidos.', [
+      { field: bad || undefined, issue: 'Carácter nulo o UTF-16 inválido' },
+    ]);
+  }
   const r = schema.safeParse(data ?? {});
   if (r.success) return r.data;
   const details: ErrorDetail[] = r.error.issues.map((i) => ({
@@ -20,6 +26,22 @@ function describeIssue(i: z.core.$ZodIssue): string {
   if (i.code === 'unrecognized_keys') return `Campos no permitidos: ${(i as any).keys.join(', ')}`;
   if (i.code === 'invalid_type' && (i as any).input === undefined) return 'Campo obligatorio';
   return i.message;
+}
+
+// PostgreSQL no admite U+0000 en text/jsonb, y un surrogate suelto no es UTF-8 válido.
+const INVALID_TEXT = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/** Devuelve la ruta del primer texto inválido (también en claves), o null si todo es válido. */
+function findInvalidText(value: unknown, path = '', depth = 0): string | null {
+  if (typeof value === 'string') return INVALID_TEXT.test(value) ? path : null;
+  if (value === null || typeof value !== 'object' || depth > 64) return null;
+  for (const [k, v] of Object.entries(value)) {
+    const p = path ? `${path}.${k}` : k;
+    if (INVALID_TEXT.test(k)) return p;
+    const r = findInvalidText(v, p, depth + 1);
+    if (r !== null) return r;
+  }
+  return null;
 }
 
 /** PATCH vacío → 422. */

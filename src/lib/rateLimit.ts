@@ -42,14 +42,14 @@ export class RateLimiter {
   }
 }
 
-export function createLimiters() {
+export function createLimiters(scale = 1) {
   return {
     /** 10 intentos de login por 15 minutos por cuenta y origen. */
-    login: new RateLimiter(10, 15 * 60 * 1000),
+    login: new RateLimiter(10 * scale, 15 * 60 * 1000),
     /** 3 correos por hora por destinatario y origen. */
-    email: new RateLimiter(3, 60 * 60 * 1000),
+    email: new RateLimiter(3 * scale, 60 * 60 * 1000),
     /** 120 solicitudes por minuto por sesión u origen. */
-    general: new RateLimiter(120, 60 * 1000),
+    general: new RateLimiter(120 * scale, 60 * 1000),
   };
 }
 export type Limiters = ReturnType<typeof createLimiters>;
