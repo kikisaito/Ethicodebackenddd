@@ -41,6 +41,8 @@ const TokenInput = z.strictObject({ token: z.string().min(16).max(200) });
 const ResetPassword = z.strictObject({ token: z.string().min(16).max(200), newPassword: password });
 
 const GENERIC_REGISTER = { message: 'Si los datos son válidos, recibirá un correo para verificar su cuenta.' };
+// Sin verificación de correo: el mismo mensaje sirve exista o no la cuenta (no revela cuentas).
+const GENERIC_REGISTER_NO_VERIFY = { message: 'Registro recibido. Ya puede iniciar sesión.' };
 const GENERIC_EMAIL = { message: 'Si la cuenta existe, recibirá un correo con instrucciones.' };
 
 export async function issueAuthToken(
@@ -136,9 +138,9 @@ export default async function authRoutes(app: FastifyInstance) {
       try {
         user = await tx.savepoint(() =>
           tx.one<{ id: string }>(
-            `INSERT INTO app_user (name, email, institution_domain, student_number, role, password_hash)
-             VALUES ($1,$2,$3,$4,'student',$5) RETURNING id`,
-            [input.name, input.email, institution, input.studentNumber ?? null, passwordHash],
+            `INSERT INTO app_user (name, email, institution_domain, student_number, role, password_hash, email_verified_at)
+             VALUES ($1,$2,$3,$4,'student',$5, CASE WHEN $6::boolean THEN NULL ELSE now() END) RETURNING id`,
+            [input.name, input.email, institution, input.studentNumber ?? null, passwordHash, ctx.config.REQUIRE_EMAIL_VERIFICATION],
           ),
         );
       } catch (err) {
@@ -155,11 +157,13 @@ export default async function authRoutes(app: FastifyInstance) {
       for (const d of current) {
         await tx.query(`INSERT INTO consent (user_id, document_id) VALUES ($1,$2)`, [userId, d.id]);
       }
+      if (!ctx.config.REQUIRE_EMAIL_VERIFICATION) return { token: null };
       const token = await issueAuthToken(ctx, tx, userId, 'verify_email');
       return { token };
     });
 
-    if (result && emailLimit(ctx, req, input.email)) {
+    if (!ctx.config.REQUIRE_EMAIL_VERIFICATION) return reply.status(202).send(GENERIC_REGISTER_NO_VERIFY);
+    if (result?.token && emailLimit(ctx, req, input.email)) {
       await ctx.mailer.send(
         input.email,
         'Verifica tu cuenta de ETHI-CODE',
@@ -184,6 +188,7 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.post('/auth/resend-verification', async (req, reply) => {
     const input = parse(EmailInput, req.body);
+    if (!ctx.config.REQUIRE_EMAIL_VERIFICATION) return reply.status(202).send(GENERIC_EMAIL);
     const user = await ctx.db.one(`SELECT id FROM app_user WHERE email = $1 AND email_verified_at IS NULL AND status = 'active'`, [input.email]);
     if (user && emailLimit(ctx, req, input.email)) {
       const token = await ctx.db.tx((tx) => issueAuthToken(ctx, tx, user.id, 'verify_email'));
@@ -207,7 +212,17 @@ export default async function authRoutes(app: FastifyInstance) {
     }
     if (!(await verifyPassword(user.password_hash, input.password))) throw unauthorized('Correo o contraseña incorrectos.');
     if (user.status !== 'active') throw forbidden('La cuenta no está activa.', 'ACCOUNT_INACTIVE');
-    if (!user.email_verified_at) throw forbidden('Debe verificar su correo antes de iniciar sesión.', 'EMAIL_NOT_VERIFIED');
+    if (!user.email_verified_at) {
+      if (ctx.config.REQUIRE_EMAIL_VERIFICATION) {
+        throw forbidden('Debe verificar su correo antes de iniciar sesión.', 'EMAIL_NOT_VERIFIED');
+      }
+      // Verificación desactivada: las cuentas creadas antes quedan verificadas al entrar,
+      // para que el resto de reglas (inscripción, recuperación) las traten igual.
+      user.email_verified_at = (await ctx.db.one(
+        `UPDATE app_user SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1 RETURNING email_verified_at`,
+        [user.id],
+      ))!.email_verified_at;
+    }
 
     ctx.limiters.login.reset(`${input.email}|${req.ip}`);
     const s = await createSession(ctx, ctx.db, user.id);

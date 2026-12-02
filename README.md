@@ -80,7 +80,7 @@ Servicio `api` en el proyecto `ethicode`, conectado a `main` (cada push desplieg
 | Pre-deploy | `npm run migrate:prod` (aplica migraciones antes de cada despliegue) |
 | Start | `npm start` |
 | Healthcheck | `/health` |
-| Variables | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NODE_ENV=production`, `PORT=3000`, `TRUST_PROXY=true`, `COOKIE_SECURE=true`, `APP_ORIGIN=<origen del frontend>`, `TOKEN_SECRET` (generado por Railway), `MAIL_TRANSPORT=log` hasta configurar `SMTP_URL` |
+| Variables | `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `NODE_ENV=production`, `PORT=3000`, `TRUST_PROXY=true`, `COOKIE_SECURE=true`, `APP_ORIGIN=<origen del frontend>`, `TOKEN_SECRET` (generado por Railway), `MAIL_TRANSPORT=log` hasta configurar `SMTP_URL`, `REQUIRE_EMAIL_VERIFICATION=false` (las cuentas entran al registrarse; poner `true` cuando haya SMTP) |
 
 Primer administrador: en la terminal del servicio, `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD=… npm run create-admin:prod`.
 

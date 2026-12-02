@@ -13,6 +13,8 @@ const schema = z.object({
   TOKEN_SECRET: z.string().min(32, 'TOKEN_SECRET debe tener al menos 32 caracteres'),
   COOKIE_SECURE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** false: las cuentas quedan verificadas al registrarse y pueden iniciar sesión de inmediato (sin enlace por correo). */
+  REQUIRE_EMAIL_VERIFICATION: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   SMTP_URL: z.string().optional(),
   /** 'log' imprime los enlaces de correo en el log en lugar de enviarlos. Solo como medida temporal en producción. */
   MAIL_TRANSPORT: z.enum(['smtp', 'log']).optional(),

@@ -15,7 +15,7 @@ export const ORIGIN = 'https://ethicode.test';
  * Levanta PostgreSQL embebido (PGlite) y la app completa. Si TEST_DATABASE_URL está
  * definido, usa ese servidor real (con el esquema ya migrado y vacío) en su lugar.
  */
-export async function setup() {
+export async function setup(envOverrides: Record<string, string> = {}) {
   let pglite: PGlite | undefined;
   let server: PGLiteSocketServer | undefined;
   let url = process.env.TEST_DATABASE_URL;
@@ -35,6 +35,7 @@ export async function setup() {
     APP_ORIGIN: ORIGIN,
     TOKEN_SECRET: 'test-secret-test-secret-test-secret-123',
     LOG_LEVEL: process.env.TEST_LOG ?? 'silent',
+    ...envOverrides,
   } as any);
   const db = new Db({ connectionString: url, ssl: false, max: pglite ? 1 : 5 });
   const mailer = new MemoryMailer();

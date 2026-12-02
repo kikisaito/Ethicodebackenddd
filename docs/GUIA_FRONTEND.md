@@ -431,6 +431,8 @@ Olvidé contraseña: forgot-password (202) → correo → /restablecer#token →
 
 **Respuesta:** siempre `202 { "message": "Si los datos son válidos, recibirá un correo para verificar su cuenta." }`, **aunque el correo ya exista** (para no revelar cuentas). Muestra una pantalla de "Revisa tu correo".
 
+> **Verificación desactivada (`REQUIRE_EMAIL_VERIFICATION=false`, así está hoy en producción):** la respuesta es `202 { "message": "Registro recibido. Ya puede iniciar sesión." }`, no se envía correo y la cuenta puede iniciar sesión de inmediato. En ese modo, tras registrarse, lleva al usuario al login (o inicia sesión con los mismos datos) en lugar de mostrar "Revisa tu correo". `EMAIL_NOT_VERIFIED` no se produce y "Reenviar verificación" no hace nada.
+
 Errores posibles: 422 (validación), 409 `STUDENT_NUMBER_TAKEN`.
 
 ### 7.3 `POST /auth/verify-email` — público
