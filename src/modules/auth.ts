@@ -26,11 +26,13 @@ const RegisterSchema = z.strictObject({
   name: nonEmpty(200),
   email,
   password,
+  /** Alumno o Maestro, elegido al registrarse. 'admin' nunca se acepta por esta v��a. */
+  role: z.enum(['student', 'teacher'], { message: 'El tipo de cuenta debe ser student o teacher' }).default('student'),
   studentNumber: z.string().trim().regex(/^[0-9]{6,20}$/, 'La matrícula debe tener de 6 a 20 dígitos').optional(),
   /** IDs de los documentos legales vigentes que el usuario aceptó marcando la casilla (sin premarcado). */
   acceptedDocumentIds: z.array(uuid).max(10),
   /** Declaración obligatoria del aviso (sección 12): mayor de edad o con autorización de tutor. */
-  ageDeclaration: z.literal(true, { error: 'Debe confirmar la declaración de edad' }),
+  ageDeclaration: z.literal(true, { message: 'Debe confirmar la declaración de edad' }),
   preferences: z
     .strictObject({ notifications: z.boolean().default(false), anonymousStatistics: z.boolean().default(false) })
     .default({ notifications: false, anonymousStatistics: false }),
@@ -108,6 +110,9 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post('/auth/register', async (req, reply) => {
     const input = parse(RegisterSchema, req.body);
     const domain = emailDomain(input.email);
+    if (input.role === 'teacher' && input.studentNumber) {
+      throw unprocessable('La matrícula solo aplica a cuentas de alumno.', [{ field: 'studentNumber', issue: 'No aplica a maestros' }]);
+    }
 
     const current = await ctx.db.query<{ id: string }>(`SELECT id FROM legal_document WHERE is_current`);
     const accepted = new Set(input.acceptedDocumentIds);
@@ -139,8 +144,8 @@ export default async function authRoutes(app: FastifyInstance) {
         user = await tx.savepoint(() =>
           tx.one<{ id: string }>(
             `INSERT INTO app_user (name, email, institution_domain, student_number, role, password_hash, email_verified_at)
-             VALUES ($1,$2,$3,$4,'student',$5, CASE WHEN $6::boolean THEN NULL ELSE now() END) RETURNING id`,
-            [input.name, input.email, institution, input.studentNumber ?? null, passwordHash, ctx.config.REQUIRE_EMAIL_VERIFICATION],
+             VALUES ($1,$2,$3,$4,$7,$5, CASE WHEN $6::boolean THEN NULL ELSE now() END) RETURNING id`,
+            [input.name, input.email, institution, input.studentNumber ?? null, passwordHash, ctx.config.REQUIRE_EMAIL_VERIFICATION, input.role],
           ),
         );
       } catch (err) {

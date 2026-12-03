@@ -14,35 +14,32 @@ export function requiresManual(questions: QuestionT[]): boolean {
   return questions.some((q) => q.type === 'short_text');
 }
 
-/** Preguntas sin responder (todas son obligatorias para enviar). */
 export function unansweredQuestions(questions: QuestionT[], answers: AnswerT[]): QuestionT[] {
   const answered = new Set(answers.map((a) => a.questionId));
   return questions.filter((q) => !answered.has(q.id));
 }
 
-/**
- * Corrección automática: cada criterio cumple todos sus componentes o vale cero.
- * Sin puntos negativos. Puntaje = 100 · ganados / posibles, dos decimales.
- */
 export function autoGrade(questions: QuestionT[], keys: AnswerKeyT[], answers: AnswerT[]) {
   const keyByQ = new Map(keys.map((k) => [k.questionId, k]));
   const ansByQ = new Map(answers.map((a) => [a.questionId, a]));
   let earned = 0;
   let possible = 0;
   const feedback: FeedbackItem[] = questions.map((q) => {
-    const k = keyByQ.get(q.id)!;
+    const k = keyByQ.get(q.id) as any;
     const a = ansByQ.get(q.id);
     possible += q.points;
     let correct = false;
-    if (q.type === 'single_choice' && k.type === 'single_choice' && a && 'optionId' in a) {
+    if (a && 'optionId' in a && (k?.type === 'single_choice' || k?.type === 'code_choice')) {
       correct = a.optionId === k.correctOptionId;
-    } else if (q.type === 'privacy_analysis' && k.type === 'privacy_analysis' && a && 'violatesPrivacy' in a) {
+    } else if (a && 'violatesPrivacy' in a && k?.type === 'privacy_analysis') {
       correct = a.violatesPrivacy === k.violatesPrivacy;
-      if (correct && q.requireLines) correct = sameSet(a.lines ?? [], k.vulnerableLines);
+      if (correct && (q as any).requireLines) correct = sameSet(a.lines ?? [], k.vulnerableLines ?? []);
     }
     const pts = correct ? q.points : 0;
     earned += pts;
-    return { questionId: q.id, correct, pointsEarned: pts, pointsPossible: q.points, explanation: k.explanation, source: k.source };
+    const explanation = k?.explanation ?? '';
+    const source = k?.source ?? { label: 'Profesor', url: 'https://example.com' };
+    return { questionId: q.id, correct, pointsEarned: pts, pointsPossible: q.points, explanation, source };
   });
   const score = possible > 0 ? round2((100 * earned) / possible) : 0;
   return { score, feedback };
@@ -54,12 +51,18 @@ function sameSet(a: number[], b: number[]) {
   return sa.size === sb.size && [...sa].every((x) => sb.has(x));
 }
 
-/** Feedback base para corrección manual: explicaciones y fuentes, sin juicio automático. */
 export function manualFeedbackTemplate(questions: QuestionT[], keys: AnswerKeyT[]): FeedbackItem[] {
   const keyByQ = new Map(keys.map((k) => [k.questionId, k]));
   return questions.map((q) => {
-    const k = keyByQ.get(q.id)!;
-    return { questionId: q.id, correct: null, pointsEarned: 0, pointsPossible: q.points, explanation: k.explanation, source: k.source };
+    const k = keyByQ.get(q.id) as any;
+    return {
+      questionId: q.id,
+      correct: null,
+      pointsEarned: 0,
+      pointsPossible: q.points,
+      explanation: k?.explanation ?? '',
+      source: k?.source ?? { label: 'Profesor', url: 'https://example.com' },
+    };
   });
 }
 
@@ -72,7 +75,6 @@ export function isReleased(attempt: { status: string }, policy: PolicyLike, now 
   return !!policy.due_at && now >= new Date(policy.due_at);
 }
 
-/** Resultado efectivo según best/latest entre intentos calificados (y liberados, si es vista de alumno). */
 export function effectiveAttempt<T extends AttemptLike>(attempts: T[], policy: PolicyLike, opts: { onlyReleased: boolean }, now = new Date()) {
   const graded = attempts.filter((a) => a.status === 'graded' && (!opts.onlyReleased || isReleased(a, policy, now)));
   if (!graded.length) return null;

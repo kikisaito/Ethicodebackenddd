@@ -20,7 +20,7 @@ import attemptRoutes from './modules/attempts.js';
 import progressRoutes from './modules/progress.js';
 import badgeRoutes from './modules/badges.js';
 import normRoutes from './modules/norms.js';
-import adminRoutes from './modules/admin.js';
+import activityRoutes from './modules/activities.js';
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -157,7 +157,7 @@ export async function buildApp({ config, db, mailer, limiters }: BuildOptions): 
       await api.register(progressRoutes);
       await api.register(badgeRoutes);
       await api.register(normRoutes);
-      await api.register(adminRoutes);
+      await api.register(activityRoutes);
     },
     { prefix: '/api/v1' },
   );

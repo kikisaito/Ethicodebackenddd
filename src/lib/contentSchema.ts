@@ -49,13 +49,12 @@ const ShortTextKey = z.strictObject({ ...KeyBase, type: z.literal('short_text'),
 export const AnswerKey = z.discriminatedUnion('type', [SingleChoiceKey, PrivacyKey, ShortTextKey]);
 export type AnswerKeyT = z.infer<typeof AnswerKey>;
 
-export const ContentType = z.enum(['lesson', 'quiz', 'exercise']);
+export const ContentType = z.enum(['lesson', 'quiz', 'exercise', 'announcement']);
 
 export const ContentBody = {
   title: nonEmpty(200),
-  body: z.string().trim().min(1).max(100000),
-  /** RN-02: al menos una fuente oficial. */
-  sources: z.array(Source).min(1, 'Incluya al menos una fuente oficial').max(20),
+  body: z.string().trim().max(20000).default(''),
+  sources: z.array(Source).max(20).default([]),
   questions: z.array(Question).max(50).default([]),
   answerKeys: z.array(AnswerKey).max(50).default([]),
 };
