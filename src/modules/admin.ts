@@ -3,11 +3,10 @@ import { z } from 'zod';
 import { audit, requireAuth } from '../context.js';
 import { isUniqueViolation } from '../db.js';
 import { conflict, notFound } from '../errors.js';
-import { httpsUrl, idParams, isoDate, nonEmpty, pagination, parse, requireNonEmpty } from '../lib/validation.js';
+import { idParams, nonEmpty, pagination, parse, requireNonEmpty } from '../lib/validation.js';
 import { likePattern, offset, pageOf } from '../lib/util.js';
 import { revokeAllSessions } from './auth.js';
-import { attachScopes, PROJECT_TYPES, TECHNICAL_ROLES } from './norms.js';
-import { serializeLegal, serializeNorm, serializePrivacyRequest, serializeUser } from './serializers.js';
+import { serializeLegal, serializePrivacyRequest, serializeUser } from './serializers.js';
 
 const UserQuery = z.strictObject({
   ...pagination,
@@ -18,15 +17,6 @@ const UserQuery = z.strictObject({
 const AdminUserUpdate = z.strictObject({
   role: z.enum(['student', 'teacher', 'admin']).optional(),
   status: z.enum(['active', 'suspended', 'closed']).optional(),
-});
-const NormInput = z.strictObject({
-  title: nonEmpty(200),
-  summary: nonEmpty(10000),
-  officialUrl: httpsUrl,
-  reviewedAt: isoDate,
-  status: z.enum(['active', 'archived']).default('active'),
-  technicalRoles: z.array(z.enum(TECHNICAL_ROLES)).min(1).max(3),
-  projectTypes: z.array(z.enum(PROJECT_TYPES)).min(1).max(2),
 });
 const LegalInput = z.strictObject({
   type: z.enum(['privacy', 'terms']),
@@ -119,48 +109,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     return serializeUser(row);
   });
 
-  async function writeNorm(tx: any, normId: string, input: z.infer<typeof NormInput>) {
-    await tx.query(`DELETE FROM norm_scope WHERE norm_id = $1`, [normId]);
-    // Producto cartesiano roles × proyectos.
-    for (const r of new Set(input.technicalRoles)) {
-      for (const p of new Set(input.projectTypes)) {
-        await tx.query(`INSERT INTO norm_scope (norm_id, technical_role, project_type) VALUES ($1,$2,$3)`, [normId, r, p]);
-      }
-    }
-    const n = await tx.one(`SELECT * FROM norm WHERE id = $1`, [normId]);
-    await attachScopes(tx, [n]);
-    return n;
-  }
-
-  app.post('/admin/norms', async (req, reply) => {
-    requireAuth(req, ['admin']);
-    const input = parse(NormInput, req.body);
-    const n = await ctx.db.tx(async (tx) => {
-      const row = await tx.one(
-        `INSERT INTO norm (title, summary, official_url, reviewed_at, status) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-        [input.title, input.summary, input.officialUrl, input.reviewedAt, input.status],
-      );
-      await audit(tx, req, 'norm_create', 'norm', row.id);
-      return writeNorm(tx, row.id, input);
-    });
-    return reply.status(201).send(serializeNorm(n));
-  });
-
-  app.put('/admin/norms/:normId', async (req) => {
-    requireAuth(req, ['admin']);
-    const { normId } = parse(idParams('normId'), req.params);
-    const input = parse(NormInput, req.body);
-    const n = await ctx.db.tx(async (tx) => {
-      const row = await tx.one(
-        `UPDATE norm SET title = $2, summary = $3, official_url = $4, reviewed_at = $5, status = $6 WHERE id = $1 RETURNING id`,
-        [normId, input.title, input.summary, input.officialUrl, input.reviewedAt, input.status],
-      );
-      if (!row) throw notFound();
-      await audit(tx, req, 'norm_update', 'norm', normId);
-      return writeNorm(tx, normId, input);
-    });
-    return serializeNorm(n);
-  });
+  // Las escrituras de normativas están deshabilitadas en norms.ts.
 
   app.post('/admin/legal-documents', async (req, reply) => {
     requireAuth(req, ['admin']);

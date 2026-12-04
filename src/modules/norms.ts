@@ -1,13 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { DbLike } from '../db.js';
-import { notFound } from '../errors.js';
+import { requireAuth } from '../context.js';
+import { NORM_CATALOG, PROJECT_TYPES, TECHNICAL_ROLES, type Norm } from '../catalog/norms.js';
+import { conflict, notFound } from '../errors.js';
 import { idParams, pagination, parse } from '../lib/validation.js';
-import { likePattern, offset, pageOf } from '../lib/util.js';
-import { serializeNorm } from './serializers.js';
-
-export const TECHNICAL_ROLES = ['backend', 'data_ai', 'architecture'] as const;
-export const PROJECT_TYPES = ['cloud_microservices', 'monolith'] as const;
+import { offset, pageOf } from '../lib/util.js';
 
 const NormQuery = z.strictObject({
   ...pagination,
@@ -16,57 +13,41 @@ const NormQuery = z.strictObject({
   q: z.string().trim().min(1).max(200).optional(),
 });
 
-export async function attachScopes(db: DbLike, norms: any[]) {
-  if (!norms.length) return norms;
-  const scopes = await db.query(
-    `SELECT norm_id, technical_role, project_type FROM norm_scope WHERE norm_id = ANY($1::uuid[]) ORDER BY technical_role, project_type`,
-    [norms.map((n) => n.id)],
-  );
-  for (const n of norms) n.scopes = scopes.filter((s) => s.norm_id === n.id);
-  return norms;
-}
+export default async function normRoutes(app: FastifyInstance, options: { catalog?: readonly Norm[] } = {}) {
+  // Orden por UUID: independiente del locale y de las fechas de revisión.
+  const catalog = [...(options.catalog ?? NORM_CATALOG)].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export default async function normRoutes(app: FastifyInstance) {
-  const ctx = app.ctx;
-
-  // RN-03: consulta pública, sin prerrequisitos.
   app.get('/norms', async (req) => {
     const q = parse(NormQuery, req.query);
-    const params: unknown[] = [];
-    const conds = [`n.status = 'active'`];
-    // Filtros combinados con AND: intersección de rol técnico y tipo de proyecto.
-    if (q.technicalRole || q.projectType) {
-      const sub: string[] = [];
-      if (q.technicalRole) {
-        params.push(q.technicalRole);
-        sub.push(`s.technical_role = $${params.length}`);
-      }
-      if (q.projectType) {
-        params.push(q.projectType);
-        sub.push(`s.project_type = $${params.length}`);
-      }
-      conds.push(`EXISTS (SELECT 1 FROM norm_scope s WHERE s.norm_id = n.id AND ${sub.join(' AND ')})`);
-    }
-    if (q.q) {
-      params.push(likePattern(q.q));
-      conds.push(`(n.title ILIKE $${params.length} OR n.summary ILIKE $${params.length})`);
-    }
-    const where = conds.join(' AND ');
-    const total = await ctx.db.one(`SELECT count(*) AS n FROM norm n WHERE ${where}`, params);
-    const rows = await ctx.db.query(
-      `SELECT n.* FROM norm n WHERE ${where} ORDER BY n.created_at DESC, n.id LIMIT ${q.pageSize} OFFSET ${offset(q.page, q.pageSize)}`,
-      params,
-    );
-    await attachScopes(ctx.db, rows);
-    // Sin resultados: 200 con items=[] y total=0; la UI muestra el mensaje RF-06.
-    return pageOf(rows.map(serializeNorm), total.n, q.page, q.pageSize);
+    const search = q.q?.toLowerCase();
+    const filtered = catalog.filter((n) => n.status === 'active'
+      && (!search || n.title.toLowerCase().includes(search) || n.summary.toLowerCase().includes(search))
+      && (!(q.technicalRole || q.projectType) || n.scopes.some((s) =>
+        (!q.technicalRole || s.technicalRole === q.technicalRole)
+        && (!q.projectType || s.projectType === q.projectType))));
+    const start = offset(q.page, q.pageSize);
+    return pageOf(filtered.slice(start, start + q.pageSize), filtered.length, q.page, q.pageSize);
   });
 
   app.get('/norms/:normId', async (req) => {
     const { normId } = parse(idParams('normId'), req.params);
-    const n = await ctx.db.one(`SELECT * FROM norm WHERE id = $1 AND status = 'active'`, [normId]);
-    if (!n) throw notFound();
-    await attachScopes(ctx.db, [n]);
-    return serializeNorm(n);
+    const norm = catalog.find((n) => n.id === normId.toLowerCase() && n.status === 'active');
+    if (!norm) throw notFound();
+    return norm;
   });
+
+  // Registrar solo las bajas del CRUD de normativas, no el módulo administrativo.
+  // Se mantienen autenticación de administrador, Origin y CSRF.
+  for (const url of ['/admin/norms', '/admin/norms/:normId']) {
+    app.route({
+      method: ['POST', 'PUT', 'PATCH', 'DELETE'],
+      url,
+      handler: async (req) => {
+        requireAuth(req, ['admin']);
+        if (url.includes(':normId')) parse(idParams('normId'), req.params);
+        throw conflict('NORM_CATALOG_READ_ONLY',
+          'El catálogo de normativas es de solo lectura. Se actualiza en el archivo versionado del backend y mediante despliegue.');
+      },
+    });
+  }
 }

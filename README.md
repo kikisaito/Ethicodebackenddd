@@ -59,6 +59,8 @@ test/                          pruebas de extremo a extremo
 
 ## Decisiones de implementación
 
+- **Biblioteca normativa:** `src/catalog/norms.ts` contiene las fichas públicas versionadas. No requiere carga administrativa ni seed. Actualización, fuentes verificadas y compatibilidad: [docs/NORMATIVAS.md](docs/NORMATIVAS.md). Pruebas independientes: `npm run test:norms`.
+
 - **Sesión:** cookie `__Host-ethicode_session` (Secure, HttpOnly, SameSite=Lax, 8 h). El token se guarda como HMAC; el token CSRF se deriva de la sesión y se obtiene en `GET /auth/session`. Toda mutación exige `Origin` exacto y las autenticadas también `X-CSRF-Token`. No se emiten cabeceras CORS.
 - **Hashes:** sesión, CSRF, verificación, recuperación e invitaciones usan HMAC-SHA256 con `TOKEN_SECRET`, así que una copia de la BD no permite validar tokens ni forzar códigos cortos.
 - **Alcance:** cada ruta resuelve clase → inscripción → autor/titular; todo recurso fuera de alcance responde 404. Los accesos de admin a clases o contenido ajeno se auditan.

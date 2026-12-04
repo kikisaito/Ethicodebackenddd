@@ -1044,7 +1044,7 @@ O con `fetch` + `blob` si quieres mostrar un spinner. **Llámalo "Reporte de ava
 
 ## 16. Matriz normativa (pública)
 
-No requiere sesión.
+No requiere sesión ni prerrequisitos académicos. Las fichas provienen del catálogo versionado del backend; están disponibles desde el despliegue, sin carga administrativa.
 
 | Método | Ruta | Respuesta |
 |---|---|---|
@@ -1053,7 +1053,10 @@ No requiere sesión.
 
 - `technicalRole`: `backend` · `data_ai` · `architecture` (etiquetas: Backend · Datos e IA · Arquitectura).
 - `projectType`: `cloud_microservices` · `monolith` (etiquetas: Nube/microservicios · Monolito).
-- Los filtros se combinan con **Y** (intersección). `q` busca en título y resumen.
+- Los filtros se combinan con **Y** (intersección). Rol y proyecto deben coincidir en una misma entrada de `scopes`. `q` busca texto literal en título y resumen sin distinguir mayúsculas.
+- `page=1`, `pageSize=20` por defecto; máximo 100. Orden estable por UUID ascendente. `total` se calcula después de filtrar y antes de paginar.
+- ID inexistente o archivado: 404. Los UUID antiguos de fichas de BD no se trasladan automáticamente: recargar el listado para obtener los del catálogo.
+- `scopes` expresa relevancia educativa, no obligaciones legales. El resumen distingue leyes, estándares y recomendaciones. `reviewedAt` indica la revisión editorial, no la fecha de publicación.
 
 ```json
 { "id": "uuid", "title": "LFPDPPP", "summary": "Ley Federal de Protección de Datos…",
@@ -1080,19 +1083,11 @@ Solo `admin`. Todas las acciones quedan auditadas en el servidor.
 - Bloqueos (409): `LAST_ADMIN`, `TEACHER_HAS_ACTIVE_CLASSES`, `STUDENT_HAS_ACTIVE_ENROLLMENTS`.
 - `closed` es baja lógica: no borra datos.
 
-### 17.2 Normativas
+### 17.2 Normativas (solo lectura)
 
-| Método | Ruta | Cuerpo |
-|---|---|---|
-| POST | `/admin/norms` | `NormInput` → `201 Norm` |
-| PUT | `/admin/norms/{normId}` | `NormInput` completo → `Norm` (para archivar: `status: "archived"`) |
+Retirar los formularios de alta, edición y archivo. `POST`, `PUT`, `PATCH` y `DELETE` en `/admin/norms` y `/admin/norms/{normId}` están deshabilitados: un administrador autenticado recibe **409 `NORM_CATALOG_READ_ONLY`** con el formato habitual de error. Se mantienen Origin/CSRF, 401 sin sesión y 403 para alumnos o profesores; no hay nuevos permisos de escritura.
 
-```json
-{ "title": "LFPDPPP", "summary": "…", "officialUrl": "https://…", "reviewedAt": "2026-11-01T00:00:00Z",
-  "status": "active", "technicalRoles": ["backend", "data_ai"], "projectTypes": ["monolith"] }
-```
-
-Los arreglos generan su **producto cartesiano** de alcances (2 roles × 1 proyecto = 2 combinaciones). Usa casillas múltiples en el formulario.
+Las actualizaciones se realizan en `src/catalog/norms.ts` y se despliegan. Véase [mantenimiento del catálogo](NORMATIVAS.md). Los endpoints públicos y el tipo `Norm` no cambian.
 
 ### 17.3 Solicitudes de privacidad
 
@@ -1263,7 +1258,7 @@ export type Dashboard = {
 | **Perfil** | todos | `GET/PATCH /me`, `POST /me/change-password` |
 | **Privacidad** | todos | `GET/PUT /me/preferences`, `GET/POST /me/consents`, `GET/POST /me/privacy-requests` |
 | **Admin: usuarios** | admin | `GET /admin/users`, `PATCH /admin/users/{id}` |
-| **Admin: normativas** | admin | `POST /admin/norms`, `PUT /admin/norms/{id}` |
+| **Normativas: solo lectura** | pública | `GET /norms`, `GET /norms/{id}`; retirar formularios administrativos |
 | **Admin: legal** | admin | `POST /admin/legal-documents` |
 | **Admin: solicitudes ARCO** | admin | `GET /admin/privacy-requests`, `PATCH /admin/privacy-requests/{id}` |
 
