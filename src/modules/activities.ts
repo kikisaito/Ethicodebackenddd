@@ -482,7 +482,7 @@ export default async function activityRoutes(app: FastifyInstance) {
       if (!attemptId) {
         const count = await tx.one(`SELECT count(*) AS c FROM attempt WHERE assignment_id = $1 AND student_id = $2`, [activityId, u.id]);
         const num = Number(count.c) + 1;
-        const ins = await tx.one(`INSERT INTO attempt (assignment_id, class_id, student_id, number, answers, status) VALUES ($1,$2,$3,$4,$5,'submitted') RETURNING id`, [activityId, a.class_id, u.id, num, JSON.stringify(body.answers)]);
+        const ins = await tx.one(`INSERT INTO attempt (assignment_id, class_id, student_id, number, answers, status, submitted_at) VALUES ($1,$2,$3,$4,$5,'submitted',now()) RETURNING id`, [activityId, a.class_id, u.id, num, JSON.stringify(body.answers)]);
         attemptId = ins.id;
       } else {
         await tx.query(`UPDATE attempt SET answers = $2, status = 'submitted', submitted_at = now() WHERE id = $1`, [attemptId, JSON.stringify(body.answers)]);
