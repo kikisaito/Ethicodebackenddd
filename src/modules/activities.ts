@@ -201,7 +201,7 @@ export default async function activityRoutes(app: FastifyInstance) {
   });
 
   app.post('/classes/:classId/activities', async (req, reply) => {
-    const u = requireAuth(req, ['teacher']);
+    const u = requireAuth(req, ['teacher', 'admin']);
     const { classId } = parse(idParams('classId'), req.params);
     const input = parse(ActivityInputSchema, req.body);
 
@@ -286,7 +286,7 @@ export default async function activityRoutes(app: FastifyInstance) {
   });
 
   app.patch('/activities/:activityId', async (req) => {
-    const u = requireAuth(req, ['teacher']);
+    const u = requireAuth(req, ['teacher', 'admin']);
     const { activityId } = parse(idParams('activityId'), req.params);
 
     const row = await ctx.db.tx(async (tx: any) => {
@@ -423,7 +423,7 @@ export default async function activityRoutes(app: FastifyInstance) {
   });
 
   app.delete('/activities/:activityId', async (req, reply) => {
-    const u = requireAuth(req, ['teacher']);
+    const u = requireAuth(req, ['teacher', 'admin']);
     const { activityId } = parse(idParams('activityId'), req.params);
     await ctx.db.tx(async (tx: any) => {
       const { a, cls } = await assignmentAccess(tx, req, u, activityId, 'manage', { lock: true });
@@ -513,7 +513,7 @@ export default async function activityRoutes(app: FastifyInstance) {
   });
 
   app.get('/activities/:activityId/results', async (req) => {
-    const u = requireAuth(req, ['teacher']);
+    const u = requireAuth(req, ['teacher', 'admin']);
     const { activityId } = parse(idParams('activityId'), req.params);
     const { a } = await assignmentAccess(ctx.db, req, u, activityId, 'manage');
     const rows = await ctx.db.query(
